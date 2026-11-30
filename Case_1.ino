@@ -12,9 +12,9 @@ int leftMotor = 200;
 int rightMotor = -200;
 
 float turnRatio = 0.5;
-float slowRatio = 0.5;
+float slowRatio = 0.75;
 
-int stopDistance = 10; //Distance in cm from front tread4
+int stopDistance = 10; // Distance in cm from front tread
 
 
 // Last known direction:
@@ -57,6 +57,24 @@ void moveBackwards() {
   motor4.run(-leftMotor);
 }
 
+// Back Slow
+void moveBackSlow() {
+  motor2.run(-rightMotor*slowRatio);
+  motor4.run(-leftMotor*slowRatio);
+}
+
+// Fast Right
+void fastRight() {
+  motor2.run(-rightMotor);
+  motor4.run(leftMotor);
+}
+
+// Fast Left
+void fastLeft() {
+  motor2.run(rightMotor);
+  motor4.run(-leftMotor);
+}
+
 // Turn left
 void turnLeft() {
   motor2.run(rightMotor);
@@ -69,25 +87,13 @@ void turnRight() {
   motor4.run(leftMotor);
 }
 
-// Turn right
-void moveBackSlow() {
-  motor2.run(-rightMotor*slowRatio);
-  motor4.run(-leftMotor*slowRatio);
-}
-
 // SETUP
 
 void setup() {
-  Serial.begin(9600);
-
   stopMotors();
-
-  Serial.println("Line Following Robot Initialized");
-  Serial.println("Recovery timeout: 2500 ms");
 }
 
 // MAIN CONTROL LOOP
-
 void loop() {
   // Read line follower sensors
   int sensorState = lineFinder.readSensors();
@@ -97,34 +103,22 @@ void loop() {
   if (distance >= 5) {
     // CASE 1: BOTH SENSORS DETECT BLACK
     if (sensorState == S1_IN_S2_IN) {
-      Serial.print("Both sensors detect black - Forward");
-      // Stop completely
       moveForward();
-      // Reset recovery state
       searchingForLine = false;
-      // Clear last known direction
       lastDirection = 0;
     }
 
     // CASE 2: SENSOR 2 OUTSIDE BLACK LINE
     else if (sensorState == S1_IN_S2_OUT) {
-      Serial.print("Sensor 2 outside - Turning Left");
-      // Turn left
       turnLeft();
-      // Remember last direction
       lastDirection = -1;
-      // Reset recovery mode
       searchingForLine = false;
     }
 
     // CASE 3: SENSOR 1 OUTSIDE BLACK LINE
     else if (sensorState == S1_OUT_S2_IN) {
-      Serial.print("Sensor 1 outside - Turning Right");
-      // Turn right
       turnRight();
-      // Remember last direction
       lastDirection = 1;
-      // Reset recovery mode
       searchingForLine = false;
     }
 
@@ -135,55 +129,37 @@ void loop() {
       if (!searchingForLine) {
         lineLostTime = millis();
         searchingForLine = true;
-        Serial.print("Line Lost - Starting Recovery");
       }
 
       // Calculate elapsed recovery time
       unsigned long elapsedTime = millis() - lineLostTime;
 
-      // RECOVERY ACTIVE (LESS THAN 2.5 SEC)
-
-      if (elapsedTime < recoveryDuration / 2) {
-
+      // RECOVERY ACTIVE (first half of recovery)
+      if (elapsedTime < recoveryDuration) {
         // Last detected line was to the left
         if (lastDirection == -1) {
-          Serial.print("Searching Left");
           turnLeft();
         }
-
         // Last detected line was to the right
         else if (lastDirection == 1) {
-          Serial.print("Searching Right");
           turnRight();
         }
-
         // No known previous direction
-        else {
-          if (elapsedTime < recoveryDuration) {
-            moveBackSlow();
-          }
-          else {
-            Serial.print("No Known Direction - STOP");
-            stopMotors();
-          }
+        else if (elapsedTime < recoveryDuration) {
+          moveBackSlow();
         }
-      }
-      else if (elapsedTime < (recoveryDuration*1.5)) {
-        turnRight();
+        else {
+          stopMotors();
+        }
       }
       // RECOVERY TIMEOUT (2.5 SEC REACHED)
       else {
-        Serial.print("Recovery Timeout - STOP");
         stopMotors();
       }
     }
-    Serial.print(",  Distance : ");
   }
+  // Obsticle Detected
   else {
-    Serial.print("Obstacle Detected, Distance : ");
     stopMotors();
   }
-
-  Serial.print(distance);
-  Serial.println(" cm");
 }
